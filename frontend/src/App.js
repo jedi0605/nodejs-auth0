@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useAuth0 } from '@auth0/auth0-react';
 import './App.css';
@@ -13,17 +13,7 @@ function App() {
   const [error, setError] = useState('');
   const [loginMethod, setLoginMethod] = useState('traditional'); // 'traditional' or 'auth0'
 
-  useEffect(() => {
-    checkAuth();
-  }, []);
-
-  useEffect(() => {
-    if (isAuth0Authenticated && auth0User) {
-      verifyAuth0WithBackend();
-    }
-  }, [isAuth0Authenticated, auth0User]);
-
-  const checkAuth = async () => {
+  const checkAuth = useCallback(async () => {
     try {
       const response = await axios.get('http://localhost:5000/api/check-auth', {
         withCredentials: true
@@ -36,7 +26,41 @@ function App() {
     } catch (err) {
       console.error('Auth check failed:', err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
+
+  const verifyAuth0WithBackend = useCallback(async () => {
+    try {
+      const token = await getAccessTokenSilently();
+      const response = await axios.post('http://localhost:5000/api/verify-auth0', {
+        email: auth0User.email,
+        sub: auth0User.sub
+      }, {
+        withCredentials: true,
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      setIsAuthenticated(true);
+      setUserEmail(auth0User.email);
+      setUserRole(response.data.role);
+      setError('');
+    } catch (err) {
+      console.error('Backend verification failed:', err);
+      setError('Failed to verify with backend');
+      auth0Logout({ returnTo: window.location.origin });
+    }
+  }, [auth0Logout, auth0User, getAccessTokenSilently]);
+
+  useEffect(() => {
+    if (isAuth0Authenticated && auth0User) {
+      verifyAuth0WithBackend();
+    }
+  }, [isAuth0Authenticated, auth0User, verifyAuth0WithBackend]);
 
   const handleTraditionalLogin = async (e) => {
     e.preventDefault();
@@ -51,30 +75,6 @@ function App() {
       setError('');
     } catch (err) {
       setError('Invalid credentials');
-    }
-  };
-
-  const verifyAuth0WithBackend = async () => {
-    try {
-      const token = await getAccessTokenSilently();
-      const response = await axios.post('http://localhost:5000/api/verify-auth0', {
-        email: auth0User.email,
-        sub: auth0User.sub
-      }, {
-        withCredentials: true,
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-      
-      setIsAuthenticated(true);
-      setUserEmail(auth0User.email);
-      setUserRole(response.data.role);
-      setError('');
-    } catch (err) {
-      console.error('Backend verification failed:', err);
-      setError('Failed to verify with backend');
-      auth0Logout({ returnTo: window.location.origin });
     }
   };
 
